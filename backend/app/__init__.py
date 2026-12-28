@@ -1,0 +1,1 @@
+"""ANYA backend application package."""
