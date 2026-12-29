@@ -4,12 +4,6 @@
 
 ANYA is a production-oriented AI assistant built across **5 tested phases** — all **complete** (`v0.5.0`).
 
-- **Phase 1 *(Done)*** — React/Vite/TypeScript/Tailwind UI foundation + FastAPI skeleton + SQLAlchemy isolated models.
-- **Phase 2 *(Done)*** — Google Gemini streaming (`google-genai`: `gemini-3.5-flash-lite` / `gemini-3.5-flash`), SSE protocol, SQLite persistence, model selector, system instructions, stop & regenerate.
-- **Phase 3 *(Done)*** — Argon2id authentication, HttpOnly JWT access cookies + SHA-256 rotated refresh sessions (replay theft detection), public registration, Resend email verification & reset, CSRF origin check, rate limiting, Alembic migrations, strict per-user isolation.
-- **Phase 4 *(Done)*** — Secure per-user PDF/TXT/MD/CSV/JSON uploads (`pypdf`), overlapping chunking, pure-Python BM25 + phrase RAG retrieval with persisted inline citations, and magic-byte-verified image uploads sent natively to Gemini multimodal.
-- **Phase 5 *(Done)*** — Cross-browser `MediaRecorder` + Gemini audio transcription (`POST /api/v1/voice/transcribe`) & Web Speech TTS playback (with speed control), pure-Python Naive Bayes + bigram ML intent classifier (`messages.intent_label`), and role-protected Admin Dashboard & analytics.
-- **Design System *(Electric & Monochrome Themes)*** — Two centralized CSS-token themes with zero-flash load and per-account SQLite persistence: **Electric** (default: Electric Lime `#B5F800` highlights, Bright Blue `#0036FF` primary actions, Black `#000000`, White `#FFFFFF`) and **Monochrome** (pure Black `#000000`, White `#FFFFFF`, and neutral greys `#F5F5F5`, `#E5E5E5`, `#777777`, `#333333`). Typography uses **Manrope** (headings), **DM Sans** (UI/body), and **JetBrains Mono** (code blocks).
 
 ---
 
