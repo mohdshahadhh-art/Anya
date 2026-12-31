@@ -44,6 +44,7 @@ async def upload_document(
         category="documents",
         ext=ext,
         data=data,
+        content_type=mime_type,
     )
 
     doc = Document(

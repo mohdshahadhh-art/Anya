@@ -6,7 +6,9 @@ export const APP_CONFIG = {
   tagline: 'Your Intelligent AI Companion.',
   phaseLabel: 'Phase 5 — Voice, Intent & Admin',
   version: '0.5.0',
-  apiBaseUrl: (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, ''),
+  apiBaseUrl: (
+    import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')
+  ).replace(/\/+$/, ''),
   maxAttachments: 5,
   maxAttachmentBytes: 15 * 1024 * 1024, // 15 MB client-side UI preview limit
 } as const;

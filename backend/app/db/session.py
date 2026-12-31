@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 from app.db.base import Base
@@ -26,14 +27,20 @@ def _ensure_sqlite_dir(database_url: str) -> None:
 def _create_engine(database_url: str) -> Engine:
     _ensure_sqlite_dir(database_url)
     connect_args: dict[str, Any] = {}
+    engine_kwargs: dict[str, Any] = {
+        "pool_pre_ping": True,
+        "future": True,
+    }
     if database_url.startswith("sqlite:"):
         connect_args["check_same_thread"] = False
+    elif settings.is_vercel:
+        # Serverless functions should not hold persistent pooled connections open
+        engine_kwargs["poolclass"] = NullPool
 
     db_engine = create_engine(
         database_url,
         connect_args=connect_args,
-        pool_pre_ping=True,
-        future=True,
+        **engine_kwargs,
     )
 
     if database_url.startswith("sqlite:"):

@@ -35,8 +35,7 @@ def _verify_cookie_csrf_origin(request: Request) -> None:
         return
     settings = get_settings()
     normalized = origin.strip().rstrip("/")
-    allowed = {o.rstrip("/") for o in settings.cors_origins}
-    allowed.add(settings.frontend_url.rstrip("/"))
+    allowed = set(settings.allowed_cookie_origins)
     if normalized not in allowed:
         raise ForbiddenError("Cross-origin request rejected.")
 

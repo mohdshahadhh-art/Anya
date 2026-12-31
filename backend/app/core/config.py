@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -60,6 +61,9 @@ class Settings(BaseSettings):
     # Email provider (Resend API — server-side secret only)
     resend_api_key: str | None = Field(default=None, repr=False)
     resend_from_email: str = "ANYA <onboarding@resend.dev>"
+
+    # Vercel Blob private storage token (auto-injected when connected on Vercel)
+    blob_read_write_token: str | None = Field(default=None, repr=False)
 
     # Phase 4: Secure uploads & RAG configuration
     upload_dir: str = "./data/uploads"
@@ -124,21 +128,39 @@ class Settings(BaseSettings):
         return normalized
 
     @property
+    def is_vercel(self) -> bool:
+        return os.getenv("VERCEL") == "1"
+
+    @property
     def resolved_database_url(self) -> str:
-        """Resolve relative SQLite paths cleanly against `backend/`."""
+        """Resolve SQLite paths locally and normalize PostgreSQL URLs to psycopg3."""
+        url = self.database_url.strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        if url.startswith("postgresql+psycopg2://"):
+            return "postgresql+psycopg://" + url[len("postgresql+psycopg2://") :]
+
         prefix = "sqlite:///"
-        if self.database_url.startswith(prefix) and self.database_url != "sqlite:///:memory:":
-            raw_path = self.database_url[len(prefix) :]
+        if url.startswith(prefix) and url != "sqlite:///:memory:":
+            raw_path = url[len(prefix) :]
             if raw_path and not Path(raw_path).is_absolute():
+                if self.is_vercel:
+                    return f"sqlite:////tmp/{Path(raw_path).name}"
                 resolved = (BACKEND_DIR / raw_path).resolve()
                 return f"sqlite:///{resolved.as_posix()}"
-        return self.database_url
+        return url
 
     @property
     def resolved_upload_dir(self) -> Path:
         raw = Path(self.upload_dir)
-        resolved = raw.resolve() if raw.is_absolute() else (BACKEND_DIR / raw).resolve()
-        resolved.mkdir(parents=True, exist_ok=True)
+        if self.is_vercel and not raw.is_absolute():
+            resolved = Path("/tmp/anya-uploads")
+        else:
+            resolved = raw.resolve() if raw.is_absolute() else (BACKEND_DIR / raw).resolve()
+        if not self.blob_configured:
+            resolved.mkdir(parents=True, exist_ok=True)
         return resolved
 
     @property
@@ -146,9 +168,26 @@ class Settings(BaseSettings):
         return self.resolved_database_url.startswith("sqlite:")
 
     @property
+    def blob_configured(self) -> bool:
+        return bool(self.blob_read_write_token and self.blob_read_write_token.strip())
+
+    @property
     def cookie_secure(self) -> bool:
         """Require HTTPS-only cookies outside local development."""
-        return self.environment != "development"
+        return self.environment != "development" or self.is_vercel
+
+    @property
+    def allowed_cookie_origins(self) -> list[str]:
+        """Exact allowlist for CORS and cookie CSRF origin checks (never wildcard)."""
+        origins = {o.rstrip("/") for o in self.cors_origins if o.strip()}
+        if self.frontend_url.strip():
+            origins.add(self.frontend_url.strip().rstrip("/"))
+        for env_key in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL"):
+            host = (os.getenv(env_key) or "").strip()
+            if host:
+                normalized = host if host.startswith("http") else f"https://{host}"
+                origins.add(normalized.rstrip("/"))
+        return sorted(origins)
 
     @property
     def ai_configured(self) -> bool:

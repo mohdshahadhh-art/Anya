@@ -71,10 +71,10 @@ def create_app() -> FastAPI:
     # Request correlation ID & baseline security headers
     application.add_middleware(RequestContextMiddleware)
 
-    # CORS strictly restricted to configured development origins
+    # CORS strictly restricted to configured origins (plus exact Vercel deployment hosts)
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins,
+        allow_origins=settings.allowed_cookie_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],

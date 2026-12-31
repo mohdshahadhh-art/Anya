@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Callable, TypeVar
 
 from app.core.config import Settings
 from app.core.exceptions import AppError
 
 logger = logging.getLogger("anya.storage")
+_T = TypeVar("_T")
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 
@@ -121,6 +125,23 @@ def _resolve_safe_path(settings: Settings, storage_key: str) -> Path:
     return target
 
 
+def _run_blob_sync(fn: Callable[[], _T]) -> _T:
+    """Run sync Vercel Blob SDK calls safely even if called from inside an event loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return fn()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(fn).result()
+
+
+def _validate_storage_key(storage_key: str) -> str:
+    cleaned = storage_key.replace("\\", "/").lstrip("/")
+    if not cleaned or ".." in cleaned.split("/"):
+        raise AppError("Invalid storage key.", code="INVALID_STORAGE_KEY", status_code=400)
+    return cleaned
+
+
 def save_user_file(
     settings: Settings,
     *,
@@ -128,11 +149,29 @@ def save_user_file(
     category: str,
     ext: str,
     data: bytes,
+    content_type: str | None = None,
 ) -> str:
-    """Persist bytes strictly inside `<upload_dir>/<owner_id>/<category>/<uuid><ext>`."""
+    """Persist bytes strictly under `<owner_id>/<category>/<uuid><ext>` (Blob or local disk)."""
     safe_owner = re.sub(r"[^A-Za-z0-9-]+", "", owner_id)
     safe_category = "images" if category == "images" else "documents"
     storage_key = f"{safe_owner}/{safe_category}/{uuid.uuid4().hex}{ext}"
+
+    if settings.blob_configured:
+        from vercel.blob import sync as blob
+
+        def _put() -> str:
+            uploaded = blob.put_blob(
+                storage_key,
+                data,
+                access="private",
+                content_type=content_type,
+                add_random_suffix=False,
+                allow_overwrite=True,
+            )
+            return uploaded.pathname or storage_key
+
+        return _run_blob_sync(_put)
+
     path = _resolve_safe_path(settings, storage_key)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -140,16 +179,42 @@ def save_user_file(
 
 
 def read_user_file(settings: Settings, storage_key: str) -> bytes:
-    path = _resolve_safe_path(settings, storage_key)
+    safe_key = _validate_storage_key(storage_key)
+
+    if settings.blob_configured:
+        from vercel.blob import sync as blob
+
+        def _get() -> bytes:
+            result = blob.get_blob(safe_key, access="private")
+            return result.body
+
+        try:
+            return _run_blob_sync(_get)
+        except Exception as exc:
+            logger.warning("Failed to read private blob (key=%s): %s", safe_key, exc)
+            raise AppError("Stored file is no longer available.", code="FILE_MISSING", status_code=404) from exc
+
+    path = _resolve_safe_path(settings, safe_key)
     if not path.is_file():
         raise AppError("Stored file is no longer available.", code="FILE_MISSING", status_code=404)
     return path.read_bytes()
 
 
 def delete_user_file(settings: Settings, storage_key: str) -> None:
+    safe_key = _validate_storage_key(storage_key)
+
+    if settings.blob_configured:
+        from vercel.blob import sync as blob
+
+        try:
+            _run_blob_sync(lambda: blob.delete_blob(safe_key))
+        except Exception:
+            logger.warning("Failed to delete private blob (key=%s)", safe_key)
+        return
+
     try:
-        path = _resolve_safe_path(settings, storage_key)
+        path = _resolve_safe_path(settings, safe_key)
         if path.is_file():
             path.unlink()
     except Exception:
-        logger.warning("Failed to delete stored file (key=%s)", storage_key)
+        logger.warning("Failed to delete stored file (key=%s)", safe_key)

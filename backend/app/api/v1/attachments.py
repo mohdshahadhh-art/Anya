@@ -37,6 +37,7 @@ async def upload_image(
         category="images",
         ext=ext,
         data=data,
+        content_type=detected_mime,
     )
 
     attachment = MessageAttachment(
